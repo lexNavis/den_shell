@@ -1,0 +1,40 @@
+# Исполняемые файлы
+den_shell
+den_cat
+den_killall
+den_ls  
+den_nice
+
+# Eclipse
+.project
+.cproject
+.settings/
+
+# Папки
+Debug/
+includes/
+
+# Объектные файлы
+*.o
+*.a
+*.so
+
+# Временные файлы редакторов
+*~
+*.swp
+*.bak
+*.tmp
+
+# Системные файлы
+.DS_Store
+Thumbs.db
+
+# Отладочная информация
+core
+vgcore.*
+*.dSYM/
+
+# Резервные копии
+*.backup
+*.old
+EOF
