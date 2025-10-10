@@ -14,8 +14,18 @@
 #include <limits.h>
 #include "utils.h"
 
+#define MAX_ACTIVE_PROC 10
+
+void process_handler(int signal);
+
+
+pid_t active_pid = 0;
 
 int main() {
+	// track usage of Ctrl+C
+	signal(SIGINT, process_handler);
+	// В main до цикла:
+	signal(SIGTSTP, SIG_IGN);  // игнорировать Ctrl+Z
 
     // Handle commands from the terminal in infinite loop
 	while(1) {
@@ -47,30 +57,77 @@ int main() {
 		if (argv[0] == NULL)
 			continue;
 
-		// Divide the process in two branches
-		pid_t pid = fork();
+		if (strcmp(argv[0], "den_exit") == 0) {
+		    printf("Goodbye!\n");
+		    exit(0);
+		}
 
-		// Child branch will do all the work
-		if (pid == 0) {
+		// Handle restart of process
 
-			// Find out if we can run this command
-			if (is_in(argv[0], ALLOWED_COMMANDS)) {
-				execute_command(argv[0], argv);
-			}
-			else {
-				fprintf(stderr, "Cannot run command %s :( \n", argv[0]);
+		int max_restarts = 3;
+		int restarts = 0;
+		int status;
+
+		while (restarts < max_restarts) {
+			// Divide the process in two branches
+			active_pid = fork();
+
+			// Child branch will do all the work
+			if (active_pid == 0) {
+				// New group for child process not to cause shell close
+				setpgid(0,0);
+
+				// Find out if we can run this command
+				if (is_in(argv[0], ALLOWED_COMMANDS)) {
+					execute_command(argv[0], argv);
+				}
+				else {
+					printf("Starting extern command: %s...\n", argv[0]);
+					execvp(argv[0], argv);
+					fprintf(stderr, "Cannot run command %s :( \n", argv[0]);
 				// If we dont end the process, our child will fork its process -> make a new child and so on
-				exit(1);
+					exit(1);
+				}
+			}
+			// We will wait for child to end its work
+			if (active_pid > 0) {
+				setpgid(active_pid, active_pid);
+
+				// check, how the child has ended his process
+				wait(&status);
+
+				// Check status
+		        if (WIFEXITED(status) && WEXITSTATUS(status) != 0) {
+		        // If emergency exit then restart
+				    restarts++;
+		            printf("Restarting %d/%d...\n", restarts, max_restarts);
+		        }
+		        else {
+				// Else ok, no restart
+		            break;
+				}
+
+				active_pid = 0;
+				}
+			else {
+				fprintf(stderr, "Bad Fork!");
+				break;
 			}
 		}
-		// We will wait for child to end its work
-		if (pid > 0) {
-			wait(NULL);
+		// После цикла:
+		if (restarts >= max_restarts) {
+		    printf("All restart attempts exhausted for command: %s\n", argv[0]);
 		}
-		else {
-			fprintf(stderr, "Bad Fork!");
-		}
+
 	}
     return 0;
 }
 
+void process_handler(int sig){
+	if (sig == SIGINT) {
+		if(active_pid > 0) {
+			kill(active_pid, SIGINT);
+			active_pid = 0;
+		}
+	}
+}

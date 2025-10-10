@@ -30,48 +30,45 @@ void init_nice_params(
 );
 
 int main(int argc, char *argv[]) {
+    den_nice_PARAMS params = {0};
+    char *command[MAX_ARGS];
+    params.command = command;
+    init_nice_params(&params, argv);
 
-	den_nice_PARAMS params = {0};
-	char *command[MAX_ARGS];
-	params.command = command;
-	init_nice_params(&params, argv);
+    // Start child process
+    pid_t pid = fork();
 
-	// Start child process
-	pid_t pid = fork();
+    // Child process
+    if (pid == 0) {
+        // 1. УСТАНОВИТЬ ПРИОРИТЕТ (для любого процесса)
+        if (setpriority(PRIO_PROCESS, 0, params.priority) == -1) {
+            perror("Setpriority failed");
+            exit(1);
+        }
 
-	// Child process
-	if (pid == 0) {
-		if (is_in(params.command[0], ALLOWED_COMMANDS)) {
-			// PRIO_PROCESS - work with one process
-			// 0 - current process
-			// value of priority
-			// So we set priority to child process, which will launch our script
-			if (setpriority(PRIO_PROCESS, 0, params.priority) == -1) {
-			    perror("den_nice: setpriority failed");
-			    exit(1);
-			}
-			execute_command(params.command[0], params.command);
-			exit(1);
-		}
-		else {
-			fprintf(stderr, "Cannot run command %s :( \n", argv[0]);
-			// If we dont end the process, our child will fork its process -> make a new child and so on
-			exit(1);
-		}
-	}
-	// Parent waits for child to end the process
-	else if (pid > 0) {
-		wait(NULL);
-	}
-	else {
-		fprintf(stderr, "Fork failed!\n");
-		exit(1);
-	}
+        // 2. ЗАПУСТИТЬ КОМАНДУ
+        if (is_in(params.command[0], ALLOWED_COMMANDS)) {
+            execute_command(params.command[0], params.command);  // твои команды
+        } else {
+            execvp(params.command[0], params.command);  // внешние программы
+            perror("Exec failed");
+            exit(1);
+        }
+        exit(0);
+    }
+    // Parent waits for child to end the process
+    else if (pid > 0) {
+        wait(NULL);
+    }
+    else {
+        fprintf(stderr, "Fork failed!\n");
+        exit(1);
+    }
 
-
-	for(int i = 0; i < params.command_count; i++) {
-		free(params.command[i]);
-	}
+    for(int i = 0; i < params.command_count; i++) {
+        free(params.command[i]);
+    }
+    return 0;
 }
 
 void init_nice_params(
